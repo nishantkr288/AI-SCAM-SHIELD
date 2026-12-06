@@ -1,0 +1,316 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// All writes across all collections are performed exclusively by the
+// trusted Node.js backend using the Firebase Admin SDK (which bypasses
+// client security rules). Client-side writes are denied everywhere.
+//
+// Collection: users
+// Document ID: {uid}
+// Fields:
+//   - uid: string (required, immutable) - Firebase Auth UID
+//   - displayName: string (optional) - User display name
+//   - email: string (required) - User email address (PII)
+//   - emailVerified: bool (required) - Email verification status
+//   - createdAt: string (required, immutable) - ISO 8601 timestamp
+//   - updatedAt: string (required) - ISO 8601 timestamp
+//   - trialClaimed: bool (required) - Whether free trial credits were awarded
+//   - accountStatus: string (required) - e.g., 'active'
+//   - preferredLanguage: string (optional) - Preferred UI/analysis language ('en' | 'hi' | 'hinglish')
+//
+// Collection: wallets
+// Document ID: {uid}
+// Fields:
+//   - uid: string (required, immutable) - Owner Firebase Auth UID
+//   - balance: number (required) - Current credit balance
+//   - totalPurchased: number (required) - Lifetime purchased credits
+//   - totalBonus: number (required) - Lifetime bonus credits awarded
+//   - totalUsed: number (required) - Lifetime used credits
+//   - updatedAt: string (required) - ISO 8601 timestamp
+//
+// Collection: creditTransactions
+// Document ID: {transactionId}
+// Fields:
+//   - transactionId: string (required, immutable) - Unique transaction ID
+//   - uid: string (required, immutable) - Owner Firebase Auth UID
+//   - type: string (required) - Transaction type (e.g., FREE_TRIAL, SCAN_USAGE, REFUND)
+//   - credits: number (required) - Credit delta (positive or negative)
+//   - balanceBefore: number (required) - Wallet balance before transaction
+//   - balanceAfter: number (required) - Wallet balance after transaction
+//   - status: string (optional) - Transaction status
+//   - scanType: string (optional) - Related scan modality
+//   - scanId: string (optional) - Related scan ID
+//   - orderId: string (optional) - Related payment order ID
+//   - description: string (required) - Human-readable ledger description
+//   - referenceId: string (required) - Related scan/trial/request reference
+//   - createdAt: string (required, immutable) - ISO 8601 timestamp
+//
+// Collection: scanHistory
+// Document ID: {scanId}
+// Fields:
+//   - scanId: string (required, immutable) - Unique scan ID
+//   - uid: string (required, immutable) - Owner Firebase Auth UID
+//   - scanType: string (required) - Scan modality (text, url, email, etc.)
+//   - riskScore: number (required) - Computed risk score
+//   - riskLevel: string (required) - Risk classification level
+//   - detectedScamType: string (optional) - Detected scam category
+//   - analysisStatus: string (required) - Analysis completion status
+//   - creditsCharged: number (required) - Final credits deducted
+//   - createdAt: string (required, immutable) - ISO 8601 timestamp
+//
+// Collection: usageCosts
+// Document ID: {usageId}
+// Fields:
+//   - usageId: string (required, immutable) - Unique usage record ID
+//   - uid: string (required, immutable) - Owner Firebase Auth UID
+//   - scanId: string (required, immutable) - Associated scan ID
+//   - scanType: string (required) - Scan modality
+//   - operationType: string (optional) - Operation classification
+//   - model: string (required) - AI model identifier
+//   - inputTokens: number (required) - Input token count
+//   - outputTokens: number (required) - Output token count
+//   - thinkingTokens: number (required) - Thinking token count
+//   - apiCostINR: number (required) - AI API cost in INR
+//   - imageProcessingCostINR: number (optional) - Image processing cost in INR
+//   - infrastructureCostINR: number (required) - Infrastructure cost in INR
+//   - paymentFeeAllocationINR: number (optional) - Allocated payment gateway fee in INR
+//   - totalCostINR: number (required) - Total cost in INR
+//   - creditsCharged: number (required) - Credits charged
+//   - revenueBeforeGSTINR: number (optional) - Revenue before GST in INR
+//   - grossProfitINR: number (optional) - Gross profit in INR
+//   - grossProfitMarginPercent: number (optional) - Gross profit margin percentage
+//   - belowMinMargin: bool (optional) - Whether gross margin fell below minimum threshold
+//   - isEstimated: bool (required) - Whether cost was estimated
+//   - pricingVersion: string (required) - Pricing table version
+//   - createdAt: string (required, immutable) - ISO 8601 timestamp
+//
+// Collection: trialClaims (Backend-only)
+// Document ID: {uid}
+// Fields:
+//   - uid: string (required, immutable) - User UID
+//   - claimedAt: string (required, immutable) - ISO 8601 timestamp
+//   - credits: number (required) - Trial credits awarded
+//
+// Collection: scanRequests (Backend-only)
+// Document ID: {requestId} ({uid}_{idempotencyKey})
+// Fields:
+//   - uid: string (required, immutable) - User UID
+//   - idempotencyKey: string (required, immutable) - Client idempotency key
+//   - scanType: string (required) - Scan modality
+//   - reservedCredits: number (required) - Credits reserved before scan
+//   - status: string (required) - 'RESERVED' | 'COMPLETED'
+//   - scanId: string (optional) - Finalized scan ID
+//   - creditsCharged: number (optional) - Finalized credits charged
+//   - result: map (optional) - Cached idempotent analysis result
+//   - createdAt: string (required, immutable) - ISO 8601 timestamp
+//   - updatedAt: string (required) - ISO 8601 timestamp
+//
+// Collection: paymentOrders
+// Document ID: {orderId}
+// Fields:
+//   - orderId: string (required, immutable) - Unique order ID
+//   - uid: string (required, immutable) - Owner Firebase Auth UID
+//   - packId: string (optional) - Selected pack ID or null for custom
+//   - packName: string (required) - Pack or custom order display name
+//   - baseAmount: number (required) - Base amount in INR
+//   - bulkDiscount: number (required) - Bulk discount in INR
+//   - bulkDiscountPercent: number (required) - Bulk discount percentage
+//   - couponDiscount: number (required) - Coupon discount in INR
+//   - taxableAmount: number (required) - Taxable amount in INR
+//   - gstRate: number (required) - GST rate
+//   - gstAmount: number (required) - GST amount in INR
+//   - totalPayable: number (required) - Final payable amount in INR
+//   - currency: string (required) - Currency code (e.g., 'INR')
+//   - baseCredits: number (required) - Purchased base credits
+//   - bonusCredits: number (required) - Bonus credits awarded
+//   - bonusPercent: number (required) - Bonus percentage
+//   - totalCredits: number (required) - Total credits to be credited
+//   - couponCode: string (optional) - Applied coupon code
+//   - pricingVersion: string (required) - Pricing table version
+//   - status: string (required) - Order lifecycle status
+//   - provider: string (required) - Payment gateway provider (e.g., 'fampay')
+//   - providerOrderId: string (optional) - Gateway order ID
+//   - providerPaymentId: string (optional) - Gateway payment/UTR ID
+//   - merchantName: string (optional) - Gateway merchant display name
+//   - payableAmountINR: number (optional) - Gateway payable amount in INR
+//   - senderName: string (optional) - Payer/sender name from gateway
+//   - qrPayload: string (optional) - UPI QR payload
+//   - qrUrl: string (optional) - UPI QR URL
+//   - utr: string (optional) - Bank UTR reference
+//   - paidAt: string (optional) - ISO 8601 payment completion timestamp
+//   - expiresAt: string (required) - ISO 8601 order expiration timestamp
+//   - createdAt: string (required, immutable) - ISO 8601 timestamp
+//   - updatedAt: string (required) - ISO 8601 timestamp
+//
+// Collection: paymentEvents (Backend-only)
+// Document ID: {eventId}
+// Fields:
+//   - eventId: string (required, immutable) - Unique event ID
+//   - orderId: string (optional) - Associated internal order ID
+//   - providerEventId: string (required, immutable) - Gateway event ID
+//   - eventType: string (required) - Webhook event type
+//   - signatureVerified: bool (required) - HMAC signature verification status
+//   - processingStatus: string (required) - 'RECEIVED' | 'PROCESSED' | 'ORDER_NOT_FOUND'
+//   - receivedAt: string (required, immutable) - ISO 8601 timestamp
+//   - processedAt: string (optional) - ISO 8601 timestamp
+//
+// Collection: coupons (Backend-only)
+// Document ID: {code}
+// Fields:
+//   - code: string (required, immutable) - 6-char uppercase alphanumeric code
+//   - discountType: string (required) - Discount calculation type
+//   - discountValue: number (required) - Discount amount or percentage
+//   - minimumOrderAmount: number (required) - Minimum order INR threshold
+//   - maximumDiscount: number (required) - Maximum discount cap in INR
+//   - startsAt: string (optional) - ISO 8601 activation timestamp
+//   - expiresAt: string (required) - ISO 8601 expiration timestamp
+//   - maximumRedemptions: number (required) - Global redemption cap
+//   - maximumRedemptionsPerUser: number (required) - Per-user redemption cap
+//   - redemptionCount: number (required) - Current total redemptions
+//   - active: bool (required) - Whether coupon is active
+//   - applicableTo: string (required) - Target scope ('ALL' | 'PACKS' | 'CUSTOM')
+//   - eligibleUids: list (required) - Allowed UIDs (empty for all)
+//   - createdAt: string (required, immutable) - ISO 8601 timestamp
+//
+// Collection: couponRedemptions (Backend-only)
+// Document ID: {redemptionId}
+// Fields:
+//   - couponCode: string (required, immutable) - Redeemed coupon code
+//   - uid: string (required, immutable) - Redeemer Firebase Auth UID
+//   - orderId: string (required, immutable) - Associated payment order ID
+//   - discountAmount: number (required) - Discount applied in INR
+//   - redeemedAt: string (required, immutable) - ISO 8601 timestamp
+//
+// Collection: fulfillmentRecovery (Backend-only)
+// Document ID: {orderId}
+// Fields:
+//   - orderId: string (required, immutable) - Associated payment order ID
+//   - uid: string (required, immutable) - Owner Firebase Auth UID
+//   - providerOrderId: string (optional) - Gateway order ID
+//   - providerPaymentId: string (optional) - Gateway payment/UTR ID
+//   - paidAmountINR: number (required) - Verified paid amount in INR
+//   - status: string (required) - Recovery status (e.g., 'PENDING_RECOVERY')
+//   - errorCode: string (required) - Fulfillment failure error code
+//   - errorMessage: string (required) - Fulfillment failure error message
+//   - updatedAt: string (required) - ISO 8601 timestamp
+//
+// Collection: assistantConversations
+// Document ID: {conversationId}
+// Fields:
+//   - conversationId: string (required, immutable) - Unique conversation ID
+//   - uid: string (required, immutable) - Owner Firebase Auth UID
+//   - title: string (required) - Conversation title
+//   - lastMessagePreview: string (required) - Preview text of the latest message
+//   - messageCount: number (required) - Total number of turns in the conversation
+//   - messages: list (required) - List of conversation turn maps
+//   - createdAt: string (required, immutable) - ISO 8601 timestamp
+//   - updatedAt: string (required) - ISO 8601 timestamp
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated and has a verified email
+    function isAuthenticated() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    // Check if authenticated user owns the document by path UID
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if authenticated user owns the document by its uid field
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profiles (contains PII; owner-only get, no list, no client writes)
+    match /users/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow write: if false;
+    }
+
+    // User credit wallets (financial state; owner-only get, no list, no client writes)
+    match /wallets/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow write: if false;
+    }
+
+    // Immutable credit transaction ledger (owner-only get/list via uid query, no client writes)
+    match /creditTransactions/{transactionId} {
+      allow read: if isDocOwner();
+      allow write: if false;
+    }
+
+    // User scan history metadata (owner-only get/list via uid query, no client writes)
+    match /scanHistory/{scanId} {
+      allow read: if isDocOwner();
+      allow write: if false;
+    }
+
+    // Usage cost records (owner-only get/list via uid query, no client writes)
+    match /usageCosts/{usageId} {
+      allow read: if isDocOwner();
+      allow write: if false;
+    }
+
+    // Internal backend-only collections (trial claim locks & scan idempotency)
+    match /trialClaims/{uid} {
+      allow read, write: if false;
+    }
+
+    match /scanRequests/{requestId} {
+      allow read, write: if false;
+    }
+
+    // Payment orders (owner-only get/list via uid query, no client writes)
+    match /paymentOrders/{orderId} {
+      allow read: if isDocOwner();
+      allow write: if false;
+    }
+
+    // Internal backend-only payment & coupon collections
+    match /paymentEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /coupons/{code} {
+      allow read, write: if false;
+    }
+
+    match /couponRedemptions/{redemptionId} {
+      allow read, write: if false;
+    }
+
+    // Internal backend-only failed payment fulfillment recovery records
+    match /fulfillmentRecovery/{orderId} {
+      allow read, write: if false;
+    }
+
+    // AI assistant conversation threads (owner-only get/list via uid query, no client writes)
+    match /assistantConversations/{conversationId} {
+      allow read: if isDocOwner();
+      allow write: if false;
+    }
+
+    // Default deny-all fallback for any other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
