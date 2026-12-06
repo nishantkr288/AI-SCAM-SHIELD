@@ -96,12 +96,17 @@ export default function HeroSection() {
               )}
             </div>
 
-            <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-extrabold tracking-tight text-[var(--text-primary)] leading-[1.08]">
+            <motion.h1
+              initial={{ opacity: 0, y: 14, filter: 'blur(6px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+              className="text-4xl sm:text-5xl lg:text-[3.5rem] font-extrabold tracking-tight text-[var(--text-primary)] leading-[1.08]"
+            >
               {t.hero.headlineStart}
-              <span className="bg-gradient-to-r from-[#00D4FF] via-[#38BDF8] to-[#4263FF] bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-[#00D4FF] via-[#38BDF8] to-[#8B5CF6] bg-clip-text text-transparent">
                 {t.hero.headlineHighlight}
               </span>
-            </h1>
+            </motion.h1>
 
             <p className="mt-6 max-w-xl mx-auto lg:mx-0 text-base sm:text-lg leading-relaxed text-[var(--text-secondary)]">
               {t.hero.subtitle}
