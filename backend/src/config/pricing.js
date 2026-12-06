@@ -42,6 +42,11 @@ export const getPricingConfig = () => ({
    * Configurable Gemini model pricing (USD per 1M tokens).
    */
   modelRatesUSDPerMillion: {
+    'gemini-3.8-flash': {
+      inputPer1M: 0.75,
+      outputPer1M: 3.75,
+      thinkingPer1M: 3.75,
+    },
     'gemini-flash-latest': {
       inputPer1M: 0.3,
       outputPer1M: 2.5,

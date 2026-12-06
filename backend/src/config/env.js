@@ -30,7 +30,7 @@ if (!parsed.success) {
 
 const rawEnv = parsed.data;
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
 
 export const env = {
   ...rawEnv,

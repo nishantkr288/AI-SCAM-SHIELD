@@ -61,6 +61,20 @@ test('calculateScanCreditCost applies 15% target gross margin formula (totalCost
   assert.equal(cost.belowMinMargin, false);
 });
 
+test('calculateScanCreditCost applies Gemini 3.8 Flash token rates', () => {
+  const cost = calculateScanCreditCost({
+    scanType: 'message',
+    model: 'gemini-3.8-flash',
+    usageMetadata: {
+      promptTokenCount: 1_000_000,
+      candidatesTokenCount: 1_000_000,
+      thoughtsTokenCount: 0,
+    },
+  });
+
+  assert.equal(cost.apiCostUSD, 4.5);
+});
+
 test('ensureUserAndClaimTrial awards 10 credits once and prevents duplicate trial claims', async () => {
   const db = createMockFirestore();
 

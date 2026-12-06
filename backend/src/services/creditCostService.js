@@ -10,7 +10,7 @@ const roundCurrency = (val) => Number(Number(val || 0).toFixed(6));
 export const calculateScanCreditCost = (
   {
     scanType = 'message',
-    model = 'gemini-flash-latest',
+    model = 'gemini-3.8-flash',
     usageMetadata = null,
     paymentProcessingFeeINR = 0,
     hasImage = false,
@@ -119,7 +119,7 @@ export const calculateScanCreditCost = (
  * Returns tool-wise estimated credit charges for public pricing & pre-scan display.
  */
 export const getToolEstimatedPricing = (
-  model = 'gemini-flash-latest',
+  model = 'gemini-3.8-flash',
   config = getPricingConfig()
 ) => {
   return Object.values(config.tools).map((tool) => {
